@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Pause
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.media3.exoplayer.SeekParameters
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +62,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val Accent = Color(0xFFFF7A59)
+
+private sealed class SaveState {
+    data object Idle : SaveState()
+    data class Saving(val percent: Int) : SaveState()
+    data object Done : SaveState()
+}
 
 /**
  * The clip editor: a panel over the bottom of the player with a timeline that has two draggable
@@ -113,7 +121,8 @@ private fun EditorContent(
         val length = host.settings.getInt("defaultLength") * 1000L
         mutableLongStateOf((player.currentPosition + length).coerceAtMost(maxOf(player.duration, video.durationMs, 1L)))
     }
-    var saving by remember { mutableStateOf(false) }
+    var saveState by remember { mutableStateOf<SaveState>(SaveState.Idle) }
+    var handleDragging by remember { mutableStateOf(false) }
     val previewingNow by rememberUpdatedState(previewing)
     val startNow by rememberUpdatedState(start)
     val endNow by rememberUpdatedState(end)
@@ -131,6 +140,24 @@ private fun EditorContent(
     fun seek(ms: Long) = player.seekTo(ms.coerceIn(0L, duration))
     fun setStart(ms: Long) { start = ms.coerceIn(0L, (end - 500L).coerceAtLeast(0L)) }
     fun setEnd(ms: Long) { end = ms.coerceIn(start + 500L, duration) }
+
+    // While a handle is dragged the picture follows it (key frames only, so it stays smooth); on release it
+    // jumps to the exact moment.
+    fun beginHandleDrag() {
+        if (!handleDragging) {
+            handleDragging = true
+            previewing = false
+            player.pause()
+            player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        }
+    }
+    fun endHandleDrag(exactMs: Long?) {
+        if (handleDragging) {
+            handleDragging = false
+            player.setSeekParameters(SeekParameters.EXACT)
+            if (exactMs != null) seek(exactMs)
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -166,9 +193,17 @@ private fun EditorContent(
             positionMs = position,
             startMs = start,
             endMs = end,
-            onStart = { setStart(it) },
-            onEnd = { setEnd(it) },
-            onSeek = { seek(it) }
+            onStart = { beginHandleDrag(); setStart(it); seek(start) },
+            onEnd = { beginHandleDrag(); setEnd(it); seek(end) },
+            onSeek = { beginHandleDrag(); seek(it) },
+            onTapSeek = { seek(it) },
+            onDragEnd = { which ->
+                when (which) {
+                    1 -> endHandleDrag(start)
+                    2 -> endHandleDrag(end)
+                    else -> endHandleDrag(null)
+                }
+            }
         )
 
         Row(
@@ -199,6 +234,8 @@ private fun EditorContent(
                 if (previewing) {
                     player.seekTo(start)
                     player.play()
+                } else {
+                    player.pause()
                 }
             }
             Pill(text = tr("Save clip", "حفظ المقطع"), icon = Icons.Filled.Save, primary = true) {
@@ -206,23 +243,44 @@ private fun EditorContent(
                 store.add(makeClip(host, video2, start, end, duration))
                 host.toast(tr("Clip saved", "تم حفظ المقطع"))
             }
+            val savingNow = saveState is SaveState.Saving
             Pill(
-                text = if (saving) tr("Saving…", "جارٍ الحفظ…") else tr("Save as video", "حفظ كفيديو"),
-                icon = Icons.Filled.ContentCut,
-                primary = false,
-                enabled = !saving
+                text = when (val st = saveState) {
+                    is SaveState.Idle -> tr("Save as video", "حفظ كفيديو")
+                    is SaveState.Saving -> tr("Saving… ${st.percent}%", "جارٍ الحفظ… ${st.percent}%")
+                    is SaveState.Done -> tr("Saved", "تم الحفظ")
+                },
+                icon = if (saveState is SaveState.Done) Icons.Filled.Check else Icons.Filled.ContentCut,
+                primary = saveState is SaveState.Done,
+                enabled = !savingNow
             ) {
-                val video2 = host.currentVideo() ?: return@Pill
+                // Show "Saving…" right away, before anything else happens.
+                saveState = SaveState.Saving(0)
+                val video2 = host.currentVideo()
+                if (video2 == null) {
+                    saveState = SaveState.Idle
+                    return@Pill
+                }
                 val clip = makeClip(host, video2, start, end, duration)
                 store.add(clip)
-                saving = true
-                host.toast(tr("Saving the clip…", "جارٍ حفظ المقطع…"))
+                val folder = host.settings.getString("exportFolder")
                 scope.launch {
-                    val result = ClipExporter.export(host.appContext, clip, host.settings.getString("exportFolder"))
-                    saving = false
+                    val result = ClipExporter.export(host.appContext, clip, folder) { fraction ->
+                        val percent = (fraction * 100f).toInt().coerceIn(0, 100)
+                        val current = saveState
+                        if (current !is SaveState.Saving || current.percent != percent) {
+                            saveState = SaveState.Saving(percent)
+                        }
+                    }
                     result.fold(
-                        onSuccess = { path -> host.toast(tr("Saved to $path", "تم الحفظ في $path")) },
+                        onSuccess = { path ->
+                            saveState = SaveState.Done
+                            host.toast(tr("Saved to $path", "تم الحفظ في $path"))
+                            delay(2500)
+                            saveState = SaveState.Idle
+                        },
                         onFailure = { e ->
+                            saveState = SaveState.Idle
                             host.log("Export failed: ${e.message}")
                             host.toast(tr("Could not save: ", "تعذّر الحفظ: ") + (e.message ?: e.javaClass.simpleName))
                         }
@@ -241,7 +299,9 @@ private fun ClipTimeline(
     endMs: Long,
     onStart: (Long) -> Unit,
     onEnd: (Long) -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    onTapSeek: (Long) -> Unit,
+    onDragEnd: (Int) -> Unit
 ) {
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     val durationNow by rememberUpdatedState(durationMs)
@@ -270,12 +330,14 @@ private fun ClipTimeline(
                             2 -> onEnd(ms)
                             3 -> onSeek(ms)
                         }
-                    }
+                    },
+                    onDragEnd = { onDragEnd(active) },
+                    onDragCancel = { onDragEnd(active) }
                 )
             }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
-                    onSeek(((offset.x / size.width.toFloat()).coerceIn(0f, 1f) * durationNow).toLong())
+                    onTapSeek(((offset.x / size.width.toFloat()).coerceIn(0f, 1f) * durationNow).toLong())
                 }
             }
     ) {
