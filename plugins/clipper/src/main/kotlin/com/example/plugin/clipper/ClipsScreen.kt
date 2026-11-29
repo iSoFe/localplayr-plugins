@@ -94,8 +94,8 @@ fun ClipsScreen(
                     )
                     Text(
                         tr(
-                            "While a video plays, open the three-dots menu, choose \"Clip: set start\" where the part begins, then \"Clip: set end & save\" where it ends.",
-                            "أثناء تشغيل الفيديو افتح قائمة النقاط الثلاث، اختر «المقطع: تحديد البداية» عند بداية الجزء ثم «المقطع: تحديد النهاية وحفظ» عند نهايته."
+                            "While a video plays, tap the scissors button in the player's toolbar, drag the two handles to the part you want, and tap Save.",
+                            "أثناء تشغيل الفيديو اضغط زر المقص في شريط أزرار المشغّل، واسحب المقبضين إلى الجزء الذي تريده، ثم اضغط حفظ."
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

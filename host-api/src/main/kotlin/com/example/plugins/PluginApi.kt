@@ -9,14 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
 /*
- * THE PLUGIN API (version 2: version 1 + declarative settings).
+ * THE PLUGIN API (version 3: v1 + declarative settings (v2) + player buttons and overlays (v3)).
  *
  * This file is the contract between the app and plugins. A copy of it lives in the plugin template
  * (host-api module) so plugins compile against it. Keep both copies identical, and bump
  * PLUGIN_API_VERSION when something changes in a way that old plugins cannot cope with.
  */
 
-const val PLUGIN_API_VERSION = 2
+const val PLUGIN_API_VERSION = 3
 
 /** Every plugin has exactly one class extending this; its full name goes in plugin.json (entryClass). */
 abstract class LocalPlayerPlugin {
@@ -41,6 +41,24 @@ class PluginPlayerAction(
     val title: String,
     val icon: ImageVector? = null,
     val onClick: (PluginPlayerContext) -> Unit
+)
+
+/** A button the plugin adds to the player's bottom toolbar. */
+class PluginPlayerButton(
+    val id: String,
+    val title: String,
+    val icon: ImageVector,
+    val onClick: (PluginPlayerContext) -> Unit
+)
+
+/**
+ * A panel drawn over the bottom of the player (the player's own controls are hidden while it is
+ * shown). Show it with [PluginHost.showOverlay], close it with [PluginHost.hideOverlay]; the Back
+ * button closes it too.
+ */
+class PluginPlayerOverlay(
+    val id: String,
+    val content: @Composable () -> Unit
 )
 
 /** A page the plugin shows inside Settings > Plugins (under the plugin's name). */
@@ -134,6 +152,12 @@ interface PluginHost {
     fun registerTab(tab: PluginTab)
     fun registerPlayerAction(action: PluginPlayerAction)
     fun registerSettingsPage(page: PluginSettingsPage)
+    fun registerPlayerButton(button: PluginPlayerButton)
+    fun registerPlayerOverlay(overlay: PluginPlayerOverlay)
+
+    /** Shows one of this plugin's overlays over the player. */
+    fun showOverlay(overlayId: String)
+    fun hideOverlay()
 
     /** This plugin's stored setting values (see [declareSettings]). */
     val settings: PluginSettings

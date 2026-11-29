@@ -82,6 +82,26 @@ class ClipStore(private val file: File) {
     }
 }
 
+/** Builds a clip for [video], widening it by the margins chosen in the plugin's settings. */
+fun makeClip(host: com.example.plugins.PluginHost, video: com.example.data.Video, startMs: Long, endMs: Long, durationMs: Long): Clip {
+    val before = host.settings.getInt("marginBefore") * 1000L
+    val after = host.settings.getInt("marginAfter") * 1000L
+    val s = (startMs - before).coerceAtLeast(0L)
+    val eRaw = endMs + after
+    val e = if (durationMs > 0L) eRaw.coerceAtMost(durationMs) else eRaw
+    val now = System.currentTimeMillis()
+    return Clip(
+        id = now.toString(),
+        name = "${video.displayTitle} ${formatTime(s)}-${formatTime(e)}",
+        videoId = video.id,
+        videoUri = video.uri.toString(),
+        videoTitle = video.displayTitle,
+        startMs = s,
+        endMs = e,
+        createdAt = now
+    )
+}
+
 /** 75000 -> "1:15", 3_725_000 -> "1:02:05". */
 fun formatTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0L)
