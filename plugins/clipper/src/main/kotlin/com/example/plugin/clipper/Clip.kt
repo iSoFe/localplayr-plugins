@@ -111,5 +111,11 @@ fun formatTime(ms: Long): String {
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
 }
 
+/** Which language the app is shown in; the plugin sets this to the host's answer when it loads. */
+object Lang {
+    @Volatile
+    var isArabic: () -> Boolean = { Locale.getDefault().language == "ar" }
+}
+
 /** Picks the Arabic or English text depending on the app language. */
-fun tr(en: String, ar: String): String = if (Locale.getDefault().language == "ar") ar else en
+fun tr(en: String, ar: String): String = if (Lang.isArabic()) ar else en

@@ -1,5 +1,7 @@
 package com.example.plugin.clipper
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,7 +117,7 @@ private fun EditorContent(
     var duration by remember { mutableLongStateOf(maxOf(player.duration, video.durationMs, 1L)) }
     var position by remember { mutableLongStateOf(player.currentPosition) }
     var playing by remember { mutableStateOf(player.isPlaying) }
-    var previewing by remember { mutableStateOf(false) }
+    var collapsed by remember { mutableStateOf(false) }
     var start by remember { mutableLongStateOf(player.currentPosition) }
     var end by remember {
         val length = host.settings.getInt("defaultLength") * 1000L
@@ -123,7 +125,6 @@ private fun EditorContent(
     }
     var saveState by remember { mutableStateOf<SaveState>(SaveState.Idle) }
     var handleDragging by remember { mutableStateOf(false) }
-    val previewingNow by rememberUpdatedState(previewing)
     val startNow by rememberUpdatedState(start)
     val endNow by rememberUpdatedState(end)
 
@@ -132,7 +133,6 @@ private fun EditorContent(
             position = player.currentPosition
             if (player.duration > 0L) duration = player.duration
             playing = player.isPlaying
-            if (previewingNow && player.currentPosition >= endNow) player.seekTo(startNow)
             delay(100)
         }
     }
@@ -146,7 +146,6 @@ private fun EditorContent(
     fun beginHandleDrag() {
         if (!handleDragging) {
             handleDragging = true
-            previewing = false
             player.pause()
             player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
         }
@@ -163,6 +162,37 @@ private fun EditorContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
     ) {
+        // Drag the handle down to lower the panel (the video shows), up to bring it back; a tap toggles too.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .pointerInput(Unit) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = {
+                            if (total > 20.dp.toPx()) collapsed = true else if (total < -20.dp.toPx()) collapsed = false
+                        },
+                        onDragCancel = {},
+                        onVerticalDrag = { change, amount ->
+                            change.consume()
+                            total += amount
+                        }
+                    )
+                }
+                .pointerInput(Unit) { detectTapGestures { collapsed = !collapsed } }
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f))
+            )
+        }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -188,6 +218,8 @@ private fun EditorContent(
             }
         }
 
+        AnimatedVisibility(visible = !collapsed) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ClipTimeline(
             durationMs = duration,
             positionMs = position,
@@ -225,24 +257,6 @@ private fun EditorContent(
             RoundButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, tr("Play / pause", "تشغيل / إيقاف")) {
                 if (player.isPlaying) player.pause() else player.play()
             }
-            Pill(
-                text = if (previewing) tr("Stop preview", "إيقاف المعاينة") else tr("Preview", "معاينة"),
-                icon = Icons.Filled.Replay,
-                primary = false
-            ) {
-                previewing = !previewing
-                if (previewing) {
-                    player.seekTo(start)
-                    player.play()
-                } else {
-                    player.pause()
-                }
-            }
-            Pill(text = tr("Save clip", "حفظ المقطع"), icon = Icons.Filled.Save, primary = true) {
-                val video2 = host.currentVideo() ?: return@Pill
-                store.add(makeClip(host, video2, start, end, duration))
-                host.toast(tr("Clip saved", "تم حفظ المقطع"))
-            }
             val savingNow = saveState is SaveState.Saving
             Pill(
                 text = when (val st = saveState) {
@@ -251,7 +265,7 @@ private fun EditorContent(
                     is SaveState.Done -> tr("Saved", "تم الحفظ")
                 },
                 icon = if (saveState is SaveState.Done) Icons.Filled.Check else Icons.Filled.ContentCut,
-                primary = saveState is SaveState.Done,
+                primary = true,
                 enabled = !savingNow
             ) {
                 // Show "Saving…" right away, before anything else happens.
@@ -287,6 +301,13 @@ private fun EditorContent(
                     )
                 }
             }
+            Pill(text = tr("Save clip", "حفظ Clip"), icon = Icons.Filled.Save, primary = false) {
+                val video2 = host.currentVideo() ?: return@Pill
+                store.add(makeClip(host, video2, start, end, duration))
+                host.toast(tr("Clip saved", "تم حفظ Clip"))
+            }
+        }
+        }
         }
     }
 }

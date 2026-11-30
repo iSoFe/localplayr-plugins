@@ -21,35 +21,44 @@ class ClipperPlugin : LocalPlayerPlugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onLoad(host: PluginHost) {
+        Lang.isArabic = { host.isArabic() }
         val store = ClipStore(File(host.dataDir, "clips.json"))
         val playback = ClipPlayback(host, scope)
 
         host.declareSettings(
             listOf(
-                PluginSetting.Header(tr("Marking", "التحديد")),
+                PluginSetting.Header(title = "Marking", titleAr = "التحديد"),
                 PluginSetting.Slider(
                     key = "defaultLength",
-                    title = tr("Default clip length", "الطول الافتراضي للمقطع"),
-                    summary = tr("How long the clip is when you open the editor.", "طول المقطع عند فتح المحرر."),
-                    default = 30f, min = 5f, max = 120f, step = 5f, unit = tr(" s", " ث")
+                    title = "Default clip length",
+                    titleAr = "الطول الافتراضي للمقطع",
+                    summary = "How long the clip is when you open the editor.",
+                    summaryAr = "طول المقطع عند فتح المحرر.",
+                    default = 30f, min = 5f, max = 120f, step = 5f, unit = " s", unitAr = " ث"
                 ),
                 PluginSetting.Slider(
                     key = "marginBefore",
-                    title = tr("Margin before the start", "هامش قبل البداية"),
-                    summary = tr("Adds a little extra before the point you mark.", "يضيف جزءًا صغيرًا قبل النقطة التي تحدّدها."),
-                    default = 0f, min = 0f, max = 10f, step = 1f, unit = tr(" s", " ث")
+                    title = "Margin before the start",
+                    titleAr = "هامش قبل البداية",
+                    summary = "Adds a little extra before the point you mark.",
+                    summaryAr = "يضيف جزءًا صغيرًا قبل النقطة التي تحدّدها.",
+                    default = 0f, min = 0f, max = 10f, step = 1f, unit = " s", unitAr = " ث"
                 ),
                 PluginSetting.Slider(
                     key = "marginAfter",
-                    title = tr("Margin after the end", "هامش بعد النهاية"),
-                    summary = tr("Adds a little extra after the point you mark.", "يضيف جزءًا صغيرًا بعد النقطة التي تحدّدها."),
-                    default = 0f, min = 0f, max = 10f, step = 1f, unit = tr(" s", " ث")
+                    title = "Margin after the end",
+                    titleAr = "هامش بعد النهاية",
+                    summary = "Adds a little extra after the point you mark.",
+                    summaryAr = "يضيف جزءًا صغيرًا بعد النقطة التي تحدّدها.",
+                    default = 0f, min = 0f, max = 10f, step = 1f, unit = " s", unitAr = " ث"
                 ),
-                PluginSetting.Header(tr("Saving as a video", "الحفظ كفيديو")),
+                PluginSetting.Header(title = "Saving as a video", titleAr = "الحفظ كفيديو"),
                 PluginSetting.Text(
                     key = "exportFolder",
-                    title = tr("Folder name", "اسم المجلد"),
-                    summary = tr("Clips are saved in Movies/<this name>.", "تُحفظ المقاطع في Movies/<هذا الاسم>."),
+                    title = "Folder name",
+                    titleAr = "اسم المجلد",
+                    summary = "Clips are saved in Movies/<this name>.",
+                    summaryAr = "تُحفظ المقاطع في Movies/<هذا الاسم>.",
                     default = "Clipper",
                     hint = "Clipper"
                 )
@@ -60,13 +69,14 @@ class ClipperPlugin : LocalPlayerPlugin() {
         host.registerPlayerButton(
             PluginPlayerButton(
                 id = "clip",
-                title = tr("Clip", "قص مقطع"),
+                title = "Clip",
+                titleAr = "قص مقطع",
                 icon = Icons.Filled.ContentCut
             ) { host.showOverlay("editor") }
         )
 
         host.registerTab(
-            PluginTab(id = "clips", title = tr("Clips", "المقاطع"), icon = Icons.Filled.ContentCut) {
+            PluginTab(id = "clips", title = "Clips", titleAr = "المقاطع", icon = Icons.Filled.ContentCut) {
                 ClipsScreen(host, store, playback, scope)
             }
         )

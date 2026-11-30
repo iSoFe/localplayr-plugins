@@ -15,7 +15,7 @@ all take effect after an app restart**. The app offers a Restart button for that
 
 ### `src/main/AndroidManifest.xml`
 
-Gradle requires one for every plugin module. Copy it from `plugins/hello` and change only the label.
+Gradle requires one for every plugin module. Copy it from `plugins/clipper` and change only the label.
 It stays empty of components: the app does not read it.
 
 ### `src/main/assets/plugin.json`
@@ -38,9 +38,10 @@ It stays empty of components: the app does not read it.
 
 * `id`: lowercase letters, digits, `.`, `_`, `-`; 2-64 characters; never changes.
 * `versionCode`: whole number. **Raise it on every release** or the store will not offer an update.
-* `apiVersion`: the plugin API this was written for (currently `3`; 1 and 2 are still supported).
+* `apiVersion`: the plugin API this was written for (currently `4`; 1 to 3 are still supported).
 * `entryClass`: the full name of your class that extends `LocalPlayerPlugin`.
 * `minAppVersionCode`: the oldest app build the plugin works with.
+* `nameAr`, `descriptionAr`: Arabic name and description shown when the app is in Arabic (optional).
 * `color`: the plugin's accent color (`#RRGGBB`) used for its card in the store. Optional (a color is picked from the id if missing).
 * `icon`: the glyph on the card. One of `scissors`, `link`, `music`, `caption`, `chart`, `list`, `star`, `bolt`, `globe`, `download`, `play`, `folder`, `heart`, `clock`, `settings`, `info`; anything else shows a puzzle piece.
 
@@ -58,7 +59,7 @@ class ClipperPlugin : LocalPlayerPlugin() {
 }
 ```
 
-## The API (version 3) - `com.example.plugins`
+## The API (version 4) - `com.example.plugins`
 
 | What | Description |
 |---|---|
@@ -69,6 +70,7 @@ class ClipperPlugin : LocalPlayerPlugin() {
 | `PluginHost.registerSettingsPage(PluginSettingsPage)` | A page under Settings > Plugins > your plugin. |
 | `PluginHost.declareSettings(listOf(...))` | Declares the plugin's settings: `PluginSetting.Header`, `Switch`, `Slider`, `Choice`, `Text`. The app draws them in its own style behind the plugin's **Settings** button and stores the values. |
 | `PluginHost.settings` | Reads the values: `getBoolean(key)`, `getInt(key)`, `getFloat(key)`, `getString(key)` (unset values give the declared default). `revision` changes whenever a value does. |
+| `PluginHost.isArabic()` | True when the app is shown in Arabic. Titles of tabs, buttons, actions, pages and settings accept a `titleAr` (and settings a `summaryAr`) so the app itself shows the right language. |
 | `PluginHost.currentPlayer()` | The shared Media3 `ExoPlayer` (or null). Main thread only. |
 | `PluginHost.currentVideo()` | The `Video` now playing (or null). |
 | `PluginHost.libraryVideos()` | The videos the library shows right now. |
@@ -106,7 +108,7 @@ class ClipperPlugin : LocalPlayerPlugin() {
 
 > I have an Android video player app ("Local Player", Kotlin, Jetpack Compose, Media3) with a plugin
 > system. Write a plugin for it. Use the plugin API in `host-api/src/main/kotlin/com/example/plugins/PluginApi.kt`
-> and follow `PLUGIN_GUIDE.md`. Start from the `plugins/hello` module: copy it, give it a new id,
+> and follow `PLUGIN_GUIDE.md`. Start from the `plugins/clipper` module: copy it, give it a new id,
 > package and class, and put the identity in `src/main/assets/plugin.json`. Use only Jetpack Compose
 > (no XML, no R), Material3, and the APIs the app ships. Register everything inside `onLoad`.
 > Wrap risky work in try/catch. Tell me every file you changed and what to put in `plugin.json`.

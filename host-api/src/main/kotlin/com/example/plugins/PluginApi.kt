@@ -9,14 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
 /*
- * THE PLUGIN API (version 3: v1 + declarative settings (v2) + player buttons and overlays (v3)).
+ * THE PLUGIN API (version 4: v1 + declarative settings (v2) + player buttons/overlays (v3) + Arabic texts (v4)).
  *
  * This file is the contract between the app and plugins. A copy of it lives in the plugin template
  * (host-api module) so plugins compile against it. Keep both copies identical, and bump
  * PLUGIN_API_VERSION when something changes in a way that old plugins cannot cope with.
  */
 
-const val PLUGIN_API_VERSION = 3
+const val PLUGIN_API_VERSION = 4
 
 /** Every plugin has exactly one class extending this; its full name goes in plugin.json (entryClass). */
 abstract class LocalPlayerPlugin {
@@ -32,6 +32,7 @@ class PluginTab(
     val id: String,
     val title: String,
     val icon: ImageVector,
+    val titleAr: String? = null,
     val content: @Composable () -> Unit
 )
 
@@ -40,6 +41,7 @@ class PluginPlayerAction(
     val id: String,
     val title: String,
     val icon: ImageVector? = null,
+    val titleAr: String? = null,
     val onClick: (PluginPlayerContext) -> Unit
 )
 
@@ -48,6 +50,7 @@ class PluginPlayerButton(
     val id: String,
     val title: String,
     val icon: ImageVector,
+    val titleAr: String? = null,
     val onClick: (PluginPlayerContext) -> Unit
 )
 
@@ -66,6 +69,7 @@ class PluginSettingsPage(
     val id: String,
     val title: String,
     val subtitle: String? = null,
+    val titleAr: String? = null,
     val content: @Composable () -> Unit
 )
 
@@ -76,13 +80,15 @@ class PluginSettingsPage(
  */
 sealed class PluginSetting {
     /** A small heading that groups the entries below it. */
-    class Header(val title: String) : PluginSetting()
+    class Header(val title: String, val titleAr: String? = null) : PluginSetting()
 
     class Switch(
         val key: String,
         val title: String,
         val summary: String? = null,
-        val default: Boolean = false
+        val default: Boolean = false,
+        val titleAr: String? = null,
+        val summaryAr: String? = null
     ) : PluginSetting()
 
     /** A number between [min] and [max], moved in steps of [step]; [unit] is shown after the value (e.g. "s"). */
@@ -94,7 +100,10 @@ sealed class PluginSetting {
         val min: Float,
         val max: Float,
         val step: Float = 1f,
-        val unit: String = ""
+        val unit: String = "",
+        val titleAr: String? = null,
+        val summaryAr: String? = null,
+        val unitAr: String? = null
     ) : PluginSetting()
 
     /** One choice out of a few; [options] are (stored value to shown label) pairs. */
@@ -103,7 +112,10 @@ sealed class PluginSetting {
         val title: String,
         val summary: String? = null,
         val options: List<Pair<String, String>>,
-        val default: String
+        val default: String,
+        val titleAr: String? = null,
+        val summaryAr: String? = null,
+        val optionsAr: List<Pair<String, String>>? = null
     ) : PluginSetting()
 
     class Text(
@@ -111,7 +123,10 @@ sealed class PluginSetting {
         val title: String,
         val summary: String? = null,
         val default: String = "",
-        val hint: String = ""
+        val hint: String = "",
+        val titleAr: String? = null,
+        val summaryAr: String? = null,
+        val hintAr: String? = null
     ) : PluginSetting()
 }
 
@@ -152,6 +167,9 @@ interface PluginHost {
     fun registerTab(tab: PluginTab)
     fun registerPlayerAction(action: PluginPlayerAction)
     fun registerSettingsPage(page: PluginSettingsPage)
+
+    /** True when the app is currently shown in Arabic. */
+    fun isArabic(): Boolean
     fun registerPlayerButton(button: PluginPlayerButton)
     fun registerPlayerOverlay(overlay: PluginPlayerOverlay)
 
@@ -178,3 +196,8 @@ interface PluginHost {
     fun log(message: String)
     fun toast(message: String)
 }
+
+/** Helpers for picking the Arabic or English text of a title. */
+fun pickText(en: String, ar: String?, arabic: Boolean): String = if (arabic && !ar.isNullOrBlank()) ar else en
+fun pickOptionalText(en: String?, ar: String?, arabic: Boolean): String? =
+    if (arabic && !ar.isNullOrBlank()) ar else en
