@@ -1,7 +1,17 @@
 package com.example.plugin.clipper
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,7 +127,10 @@ private fun EditorContent(
     var duration by remember { mutableLongStateOf(maxOf(player.duration, video.durationMs, 1L)) }
     var position by remember { mutableLongStateOf(player.currentPosition) }
     var playing by remember { mutableStateOf(player.isPlaying) }
-    var collapsed by remember { mutableStateOf(false) }
+    // 0 = panel fully open, 1 = lowered so only the header shows. It follows the finger while dragging.
+    val collapse = remember { Animatable(0f) }
+    var bodyHeightPx by remember { mutableFloatStateOf(1f) }
+    val uiScope = rememberCoroutineScope()
     var start by remember { mutableLongStateOf(player.currentPosition) }
     var end by remember {
         val length = host.settings.getInt("defaultLength") * 1000L
@@ -159,30 +172,51 @@ private fun EditorContent(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)
     ) {
-        // Drag the handle down to lower the panel (the video shows), up to bring it back; a tap toggles too.
+        // The handle and the header are one drag area: the panel follows the finger, then settles open or lowered.
+        Column(
+            modifier = Modifier.pointerInput(Unit) {
+                val tracker = VelocityTracker()
+                var travelled = 0f
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        travelled = 0f
+                        uiScope.launch { collapse.stop() }
+                    },
+                    onDragEnd = {
+                        val velocity = tracker.calculateVelocity().y
+                        val target = when {
+                            velocity > 700f -> 1f
+                            velocity < -700f -> 0f
+                            collapse.value > 0.5f -> 1f
+                            else -> 0f
+                        }
+                        uiScope.launch { collapse.animateTo(target, tween(durationMillis = 200)) }
+                    },
+                    onDragCancel = {
+                        uiScope.launch { collapse.animateTo(if (collapse.value > 0.5f) 1f else 0f, tween(durationMillis = 200)) }
+                    },
+                    onVerticalDrag = { change, dy ->
+                        change.consume()
+                        travelled += dy
+                        tracker.addPosition(change.uptimeMillis, Offset(0f, travelled))
+                        uiScope.launch { collapse.snapTo((collapse.value + dy / bodyHeightPx).coerceIn(0f, 1f)) }
+                    }
+                )
+            }
+        ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(22.dp)
                 .pointerInput(Unit) {
-                    var total = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { total = 0f },
-                        onDragEnd = {
-                            if (total > 20.dp.toPx()) collapsed = true else if (total < -20.dp.toPx()) collapsed = false
-                        },
-                        onDragCancel = {},
-                        onVerticalDrag = { change, amount ->
-                            change.consume()
-                            total += amount
-                        }
-                    )
+                    detectTapGestures {
+                        uiScope.launch { collapse.animateTo(if (collapse.value > 0.5f) 0f else 1f, tween(durationMillis = 220)) }
+                    }
                 }
-                .pointerInput(Unit) { detectTapGestures { collapsed = !collapsed } }
         ) {
             Box(
                 modifier = Modifier
@@ -218,8 +252,25 @@ private fun EditorContent(
             }
         }
 
-        AnimatedVisibility(visible = !collapsed) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        }
+
+        // The body shrinks continuously with the drag (its height is cut, never jumped).
+        Box(
+            modifier = Modifier
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    val h = (placeable.height * (1f - collapse.value)).roundToInt()
+                    layout(placeable.width, h) { placeable.place(0, 0) }
+                }
+        ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .onSizeChanged { bodyHeightPx = it.height.toFloat().coerceAtLeast(1f) }
+                .graphicsLayer { alpha = (1f - collapse.value * 1.3f).coerceIn(0f, 1f) }
+        ) {
         ClipTimeline(
             durationMs = duration,
             positionMs = position,
