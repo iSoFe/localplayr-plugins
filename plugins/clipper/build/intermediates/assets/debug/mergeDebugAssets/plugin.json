@@ -1,0 +1,15 @@
+{
+  "id": "clipper",
+  "name": "Clipper",
+  "nameAr": "قص المقاطع",
+  "versionCode": 7,
+  "versionName": "2.2.0",
+  "apiVersion": 4,
+  "entryClass": "com.example.plugin.clipper.ClipperPlugin",
+  "minAppVersionCode": 1,
+  "author": "You",
+  "description": "Cut a part of a video (e.g. minute 35 to 40) with a timeline and two draggable handles right over the player, keep it as a clip, or save it as its own video file.",
+  "descriptionAr": "قصّ جزء من الفيديو (مثل الدقيقة 35 إلى 40) بشريط زمني ومقبضين يُسحبان فوق المشغّل مباشرة، واحفظه كمقطع أو كملف فيديو مستقل.",
+  "color": "#FF7A59",
+  "icon": "scissors"
+}

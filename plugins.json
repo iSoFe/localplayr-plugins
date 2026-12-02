@@ -1,0 +1,21 @@
+{
+  "plugins": [
+    {
+      "id": "clipper",
+      "name": "Clipper",
+      "versionCode": 7,
+      "versionName": "2.2.0",
+      "apiVersion": 4,
+      "minAppVersionCode": 1,
+      "author": "You",
+      "description": "Cut a part of a video (e.g. minute 35 to 40) with a timeline and two draggable handles right over the player, keep it as a clip, or save it as its own video file.",
+      "nameAr": "قص المقاطع",
+      "descriptionAr": "قصّ جزء من الفيديو (مثل الدقيقة 35 إلى 40) بشريط زمني ومقبضين يُسحبان فوق المشغّل مباشرة، واحفظه كمقطع أو كملف فيديو مستقل.",
+      "color": "#FF7A59",
+      "icon": "scissors",
+      "url": "https://raw.githubusercontent.com/iSoFe/localplayr-plugins/builds/clipper-7.apk",
+      "sha256": "d3de30c2bfdfc86f89655cc9ef5daa9c38db400a8731060420c03088d2110529",
+      "sizeBytes": 2950444
+    }
+  ]
+}
