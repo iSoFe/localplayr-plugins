@@ -166,8 +166,9 @@ fun ClipsScreen(
                                 val result = ClipExporter.export(host.appContext, clip, host.settings.getString("exportFolder"))
                                 exporting = exporting - clip.id
                                 result.fold(
-                                    onSuccess = { path ->
-                                        host.toast(tr("Saved to $path", "تم الحفظ في $path"))
+                                    onSuccess = { outcome ->
+                                        host.toast(tr("Saved to ${outcome.path}", "تم الحفظ في ${outcome.path}"))
+                                        outcome.note?.let { host.toast(it) }
                                     },
                                     onFailure = { error ->
                                         host.log("Export failed: ${error.message}")

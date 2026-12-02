@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.media3.exoplayer.SeekParameters
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -79,6 +81,7 @@ private sealed class SaveState {
     data object Idle : SaveState()
     data class Saving(val percent: Int) : SaveState()
     data object Done : SaveState()
+    data class Failed(val message: String) : SaveState()
 }
 
 /**
@@ -131,18 +134,29 @@ private fun EditorContent(
     val collapse = remember { Animatable(0f) }
     var bodyHeightPx by remember { mutableFloatStateOf(1f) }
     val uiScope = rememberCoroutineScope()
-    var start by remember { mutableLongStateOf(player.currentPosition) }
-    var end by remember {
-        val length = host.settings.getInt("defaultLength") * 1000L
-        mutableLongStateOf((player.currentPosition + length).coerceAtMost(maxOf(player.duration, video.durationMs, 1L)))
+    val defaultLengthMs = host.settings.getInt("defaultLength") * 1000L
+    val totalMs = maxOf(player.duration, video.durationMs, 1L)
+    var start by remember {
+        val naturalEnd = (player.currentPosition + defaultLengthMs).coerceAtMost(totalMs)
+        // Opened right at the end of the video: start earlier so the clip is not empty.
+        mutableLongStateOf(if (naturalEnd - player.currentPosition < 1000L) (naturalEnd - defaultLengthMs).coerceAtLeast(0L) else player.currentPosition)
     }
+    var end by remember { mutableLongStateOf((player.currentPosition + defaultLengthMs).coerceAtMost(totalMs)) }
     var saveState by remember { mutableStateOf<SaveState>(SaveState.Idle) }
     var handleDragging by remember { mutableStateOf(false) }
     val startNow by rememberUpdatedState(start)
     val endNow by rememberUpdatedState(end)
 
+    DisposableEffect(player) {
+        onDispose { player.setSeekParameters(SeekParameters.DEFAULT) }
+    }
+
     LaunchedEffect(player) {
         while (true) {
+            if (host.currentVideo()?.id != video.id) {
+                host.hideOverlay()
+                break
+            }
             position = player.currentPosition
             if (player.duration > 0L) duration = player.duration
             playing = player.isPlaying
@@ -311,7 +325,7 @@ private fun EditorContent(
             val savingNow = saveState is SaveState.Saving
             Pill(
                 text = when (val st = saveState) {
-                    is SaveState.Idle -> tr("Save as video", "حفظ كفيديو")
+                    is SaveState.Idle, is SaveState.Failed -> tr("Save as video", "حفظ كفيديو")
                     is SaveState.Saving -> tr("Saving… ${st.percent}%", "جارٍ الحفظ… ${st.percent}%")
                     is SaveState.Done -> tr("Saved", "تم الحفظ")
                 },
@@ -338,16 +352,17 @@ private fun EditorContent(
                         }
                     }
                     result.fold(
-                        onSuccess = { path ->
+                        onSuccess = { outcome ->
                             saveState = SaveState.Done
-                            host.toast(tr("Saved to $path", "تم الحفظ في $path"))
+                            host.toast(tr("Saved to ${outcome.path}", "تم الحفظ في ${outcome.path}"))
+                            outcome.note?.let { host.toast(it) }
                             delay(2500)
                             saveState = SaveState.Idle
                         },
                         onFailure = { e ->
-                            saveState = SaveState.Idle
-                            host.log("Export failed: ${e.message}")
-                            host.toast(tr("Could not save: ", "تعذّر الحفظ: ") + (e.message ?: e.javaClass.simpleName))
+                            val details = (e.message ?: e.javaClass.simpleName)
+                            host.log("Export failed: $details")
+                            saveState = SaveState.Failed(details)
                         }
                     )
                 }
@@ -356,6 +371,33 @@ private fun EditorContent(
                 val video2 = host.currentVideo() ?: return@Pill
                 store.add(makeClip(host, video2, start, end, duration))
                 host.toast(tr("Clip saved", "تم حفظ Clip"))
+            }
+        }
+
+        val failed = saveState as? SaveState.Failed
+        if (failed != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    tr("Could not save the video", "تعذّر حفظ الفيديو"),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    failed.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 6
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill(text = tr("Copy details", "نسخ التفاصيل"), icon = Icons.Filled.ContentCopy, primary = false) {
+                        val clipboard = host.appContext.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Clipper error", failed.message))
+                        host.toast(tr("Copied", "تم النسخ"))
+                    }
+                    Pill(text = tr("Dismiss", "إخفاء"), icon = Icons.Filled.Close, primary = false) {
+                        saveState = SaveState.Idle
+                    }
+                }
             }
         }
         }

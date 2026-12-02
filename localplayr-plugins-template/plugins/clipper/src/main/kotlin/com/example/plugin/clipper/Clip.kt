@@ -44,7 +44,7 @@ class ClipStore(private val file: File) {
 
     private fun load(): List<Clip> {
         if (!file.exists()) return emptyList()
-        return runCatching {
+        val loaded = runCatching {
             val array = JSONArray(file.readText())
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
@@ -59,7 +59,12 @@ class ClipStore(private val file: File) {
                     createdAt = o.optLong("createdAt", 0L)
                 )
             }
-        }.getOrDefault(emptyList())
+        }
+        if (loaded.isFailure) {
+            // Keep the unreadable file instead of overwriting it later.
+            runCatching { file.copyTo(File(file.parentFile, "clips.broken.json"), overwrite = true) }
+        }
+        return loaded.getOrDefault(emptyList())
     }
 
     private fun save() {
